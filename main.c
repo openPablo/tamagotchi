@@ -1,12 +1,18 @@
+#include <signal.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <time.h>
 #include <unistd.h>
 
 #define game_tick 5
 #define sleep_time 20
 
+typedef enum { SLEEP, EAT, WAIT } Input;
 typedef enum { SLEEPING, IDLE, DEAD, HUNGRY, SLEEPDEPRIVED } State;
+Input PLAYER_INPUT = WAIT;
+
 struct Tamagotchi {
-  int age;
+  time_t age;
   uint8_t health;
   uint8_t energy;
   uint8_t hunger;
@@ -22,8 +28,14 @@ void higher(uint8_t *stat) {
     *stat += 1;
   }
 }
+void go_sleeping() { PLAYER_INPUT = SLEEP; }
+void eat() { PLAYER_INPUT = EAT; }
+
 int main() {
-  struct Tamagotchi tamagotchi = {0, 255, 255, 0, IDLE};
+  signal(SIGUSR1, go_sleeping);
+  signal(SIGUSR2, eat);
+  time_t chronometer;
+  struct Tamagotchi tamagotchi = {time(0), 255, 255, 0, IDLE};
   int sleeptimer = sleep_time;
   for (;;) {
     switch (tamagotchi.state) {
@@ -38,18 +50,46 @@ int main() {
     case DEAD:
       break;
     case SLEEPDEPRIVED:
+      if (PLAYER_INPUT == SLEEP) {
+        tamagotchi.state = SLEEPING;
+        break;
+      }
+      if (PLAYER_INPUT == EAT) {
+        tamagotchi.hunger -= 20;
+        if (tamagotchi.hunger < 0) {
+          tamagotchi.hunger = 0;
+        }
+      }
       lower(&tamagotchi.health);
       if (tamagotchi.health <= 0) {
         tamagotchi.state = DEAD;
       }
       break;
     case HUNGRY:
+      if (PLAYER_INPUT == EAT) {
+        tamagotchi.hunger -= 20;
+        if (tamagotchi.hunger < 0) {
+          tamagotchi.hunger = 0;
+        }
+      }
+      if (PLAYER_INPUT == SLEEP) {
+        tamagotchi.state = SLEEPING;
+      }
       lower(&tamagotchi.health);
-      if(tamagotchi.health <= 0) {
-        tamagotchi.state = DEAD
+      if (tamagotchi.health <= 0) {
+        tamagotchi.state = DEAD;
       }
       break;
     case IDLE:
+      if (PLAYER_INPUT == EAT) {
+        tamagotchi.hunger -= 20;
+        if (tamagotchi.hunger < 0) {
+          tamagotchi.hunger = 0;
+        }
+      }
+      if (PLAYER_INPUT == SLEEP) {
+        tamagotchi.state = SLEEPING;
+      }
       higher(&tamagotchi.hunger);
       if (tamagotchi.hunger == 255) {
         tamagotchi.state = HUNGRY;
@@ -61,8 +101,10 @@ int main() {
       }
       break;
     }
-
-    tamagotchi.age += 1;
+    printf("Your little tamagotchi has %d energy, %d hunger, %d health and is "
+           "%.0f seconds old.\n",
+           tamagotchi.energy, tamagotchi.hunger, tamagotchi.health,
+           difftime(time(0), tamagotchi.age));
     sleep(game_tick);
   }
 }
